@@ -8,6 +8,7 @@
 ### Changed
 
 ### Fixed
+- `Device::fetch_events` on a non-blocking device no longer loses the resync after `SYN_DROPPED` when there is nothing more to read.
 
 ## evdev 0.13.1 (2025-03-31)
 [7cbae16...6aed780](https://github.com/emberian/evdev/compare/7cbae16...6aed780)

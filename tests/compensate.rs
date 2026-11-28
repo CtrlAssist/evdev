@@ -95,3 +95,40 @@ pub fn test_compensate_with_switch_down() -> std::io::Result<()> {
 
     Ok(())
 }
+
+/// Drains a non-blocking device: everything it has to hand over until a
+/// fetch would block.
+fn fetch_until_would_block(input: &mut evdev::Device) -> std::io::Result<Vec<InputEvent>> {
+    let mut events = Vec::new();
+    loop {
+        match input.fetch_events() {
+            Ok(fetched) => events.extend(fetched),
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return Ok(events),
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+#[test]
+pub fn test_compensate_without_further_events() -> std::io::Result<()> {
+    let (mut input, mut output) = get_test_device()?;
+    input.set_nonblocking(true)?;
+
+    output.emit(&[key_event(KeyCode::KEY_A, 1)])?;
+
+    let events = fetch_until_would_block(&mut input)?;
+    assert_eq!(Some(1), final_event_state(KeyCode::KEY_A, &events));
+
+    // Release, then make overflow so that the release is dropped.
+    output.emit(&[key_event(KeyCode::KEY_A, 0)])?;
+    for _ in 0..30 {
+        output.emit(&key_click(KeyCode::KEY_DOT))?;
+    }
+
+    // The device reports nothing more, and the release still has to come
+    // from the resync.
+    let events = fetch_until_would_block(&mut input)?;
+    assert_eq!(Some(0), final_event_state(KeyCode::KEY_A, &events));
+
+    Ok(())
+}

@@ -336,9 +336,14 @@ impl Device {
             None
         };
 
-        self.raw.fill_events()?;
-
-        Ok(sync)
+        match self.raw.fill_events() {
+            Ok(_) => Ok(sync),
+            // A non-blocking device with nothing more to read. The state was
+            // just fetched for a resync, and its events still have to be
+            // handed over: returning the error would lose them.
+            Err(error) if sync.is_some() && error.kind() == io::ErrorKind::WouldBlock => Ok(sync),
+            Err(error) => Err(error),
+        }
     }
 
     /// Fetches and returns events from the kernel ring buffer, doing synchronization on SYN_DROPPED.
