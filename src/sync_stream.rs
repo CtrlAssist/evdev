@@ -417,9 +417,11 @@ impl Device {
 
 impl Drop for Device {
     fn drop(&mut self) {
-        if let Err(error) = self.ungrab() {
-            eprintln!("Failed to ungrab device: {error}");
-        }
+        // The grab ends when the descriptor is closed, so a failed ungrab
+        // loses nothing. It fails with ENODEV whenever the device has
+        // already gone. Nothing is printed: `eprintln!` panics if stderr
+        // is closed, and a panic in a destructor can abort the process.
+        let _ = self.ungrab();
     }
 }
 

@@ -10,6 +10,7 @@
 
 ### Fixed
 - `RawDevice::upload_ff_effect` no longer leaves an effect on the device when duplicating its file descriptor fails.
+- Dropping a `Device` no longer prints to stderr when ungrabbing fails, which panicked if stderr was closed.
 
 ## evdev 0.13.1 (2025-03-31)
 [7cbae16...6aed780](https://github.com/emberian/evdev/compare/7cbae16...6aed780)
