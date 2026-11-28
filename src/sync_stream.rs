@@ -325,9 +325,21 @@ impl Device {
     fn fetch_events_inner(&mut self) -> io::Result<Option<SyncState>> {
         let block_dropped = std::mem::take(&mut self.block_dropped);
         let sync = if block_dropped {
+            // Events read after the dropped frame are older than the state
+            // about to be fetched. The kernel also removes queued key,
+            // switch and LED events from its buffer as it hands their state
+            // over (`evdev_handle_get_val`), so replaying these after the
+            // fetch could undo it with nothing later to correct it: a press
+            // whose release was removed would stay pressed. Discard them
+            // first, as libevdev drains its queue before it syncs.
+            self.raw.event_buf.clear();
             self.prev_state.clone_from(&self.state);
             let now = SystemTime::now();
-            self.sync_state(now)?;
+            if let Err(error) = self.sync_state(now) {
+                // The resync is still owed: the next fetch tries again.
+                self.block_dropped = true;
+                return Err(error);
+            }
             Some(SyncState::KeyTypes {
                 time: crate::systime_to_timeval(&now),
                 start: KeyCode::new(0),
@@ -651,11 +663,19 @@ fn sync_events(
                         *range = event_buf.len()..event_buf.len();
                         break 'outer Err(true);
                     } else {
+                        // Apply the frame to the state only now that it is
+                        // known to be whole. The state is what the caller
+                        // has been handed, and the resync after a drop is
+                        // computed against it, so a change from a frame
+                        // that is then dropped must not be in it.
+                        for ev in &event_buf[block_start..i] {
+                            handle_event(InputEvent::from(*ev));
+                        }
                         *range = block_start..i + 1;
                         continue 'outer;
                     }
                 }
-                _ => handle_event(ev),
+                _ => {}
             }
         }
         break Err(false);
@@ -944,6 +964,29 @@ mod tests {
             result_events_iter(&[KEY4, REPORT, KEY4, DROPPED, REPORT]),
             vec![Ok(KEY4), Ok(REPORT), Err(())],
         );
+    }
+
+    /// The events handed to the state while iterating over `events`.
+    fn handled(events: &[input_event]) -> Vec<input_event> {
+        let mut handled = Vec::new();
+        let mut range = 0..0;
+        while !matches!(
+            sync_events(&mut range, events, |ev| handled.push(*ev.as_ref())).0,
+            Err(_)
+        ) {}
+        handled
+    }
+
+    #[test]
+    fn test_state_takes_whole_frames_only() {
+        // a frame is applied once, when its SYN_REPORT is seen
+        assert_eq!(handled(&[KEY4, REPORT]), vec![KEY4]);
+        // a frame cut off at the end of the buffer is not applied yet
+        assert_eq!(handled(&[KEY4]), vec![]);
+        assert_eq!(handled(&[KEY4, REPORT, KEY4]), vec![KEY4]);
+        // nor is a frame that the kernel dropped part of
+        assert_eq!(handled(&[KEY4, DROPPED, REPORT]), vec![]);
+        assert_eq!(handled(&[KEY4, REPORT, KEY4, DROPPED, REPORT]), vec![KEY4]);
     }
 
     #[test]

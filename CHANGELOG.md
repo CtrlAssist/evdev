@@ -8,6 +8,8 @@
 ### Changed
 
 ### Fixed
+- The resync after `SYN_DROPPED` no longer replays events that were read before the state was fetched, which could leave a key pressed, and no longer misses a change that was part of a dropped frame.
+- A failed state fetch during a resync is retried on the next `Device::fetch_events` instead of being skipped.
 - `Device::fetch_events` on a non-blocking device no longer loses the resync after `SYN_DROPPED` when there is nothing more to read.
 
 ## evdev 0.13.1 (2025-03-31)
