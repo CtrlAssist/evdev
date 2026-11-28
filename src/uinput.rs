@@ -13,6 +13,7 @@ use std::ffi::{CStr, OsStr};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::{fs, io};
 
 const UINPUT_PATH: &str = "/dev/uinput";
@@ -249,7 +250,9 @@ const DEFAULT_ID: input_id = input_id {
 /// A handle to a uinput virtual device.
 #[derive(Debug)]
 pub struct VirtualDevice {
-    fd: OwnedFd,
+    // Shared with the force feedback events being processed, which end
+    // their request through it when they are dropped.
+    fd: Arc<OwnedFd>,
     pub(crate) event_buf: Vec<input_event>,
 }
 
@@ -266,7 +269,7 @@ impl VirtualDevice {
         unsafe { sys::ui_dev_create(fd.as_raw_fd())? };
 
         Ok(VirtualDevice {
-            fd,
+            fd: Arc::new(fd),
             // Room for one batch: every fetch drains the buffer, so reading
             // does not allocate.
             event_buf: Vec::with_capacity(crate::EVENT_BATCH_SIZE),
@@ -342,7 +345,11 @@ impl VirtualDevice {
 
         request.retval = 0;
 
-        let fd = self.fd.try_clone()?;
+        // Shared, not duplicated: once the upload has begun it must be
+        // ended, and a `dup` that failed here would return an error without
+        // ending it, leaving the requester blocked until the kernel's
+        // timeout.
+        let fd = Arc::clone(&self.fd);
 
         Ok(FFUploadEvent { fd, request })
     }
@@ -366,7 +373,8 @@ impl VirtualDevice {
 
         request.retval = 0;
 
-        let fd = self.fd.try_clone()?;
+        // Shared, not duplicated: see `process_ff_upload`.
+        let fd = Arc::clone(&self.fd);
 
         Ok(FFEraseEvent { fd, request })
     }
@@ -489,7 +497,7 @@ impl AsRawFd for VirtualDevice {
 
 /// Represents a force feedback upload event that we are currently processing.
 pub struct FFUploadEvent {
-    fd: OwnedFd,
+    fd: Arc<OwnedFd>,
     request: sys::uinput_ff_upload,
 }
 
@@ -535,7 +543,7 @@ impl Drop for FFUploadEvent {
 
 /// Represents a force feedback erase event that we are currently processing.
 pub struct FFEraseEvent {
-    fd: OwnedFd,
+    fd: Arc<OwnedFd>,
     request: sys::uinput_ff_erase,
 }
 
