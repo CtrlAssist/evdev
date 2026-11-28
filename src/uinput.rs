@@ -586,6 +586,12 @@ mod tokio_stream {
         pub(crate) fn new(device: VirtualDevice) -> io::Result<Self> {
             use nix::fcntl;
             fcntl::fcntl(&device, fcntl::F_SETFL(fcntl::OFlag::O_NONBLOCK))?;
+            // `AsyncFd::new` is deprecated since tokio 1.53.3 in favor of the
+            // unsafe `AsyncFd::register`, which older tokio releases lack.
+            // The device owns its file descriptor for as long as the
+            // `AsyncFd` holds it, which is what `register` asks callers to
+            // uphold.
+            #[allow(deprecated)]
             let device = AsyncFd::new(device)?;
             Ok(Self { device, index: 0 })
         }

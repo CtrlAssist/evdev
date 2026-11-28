@@ -803,6 +803,12 @@ mod tokio_stream {
     impl EventStream {
         pub(crate) fn new(device: Device) -> io::Result<Self> {
             device.set_nonblocking(true)?;
+            // `AsyncFd::new` is deprecated since tokio 1.53.3 in favor of the
+            // unsafe `AsyncFd::register`, which older tokio releases lack.
+            // The device owns its file descriptor for as long as the
+            // `AsyncFd` holds it, which is what `register` asks callers to
+            // uphold.
+            #[allow(deprecated)]
             let device = AsyncFd::new(device)?;
             Ok(Self {
                 device,
