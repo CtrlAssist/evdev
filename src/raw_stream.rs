@@ -259,7 +259,10 @@ impl RawDevice {
             supported_snd,
             auto_repeat,
             max_ff_effects,
-            event_buf: Vec::new(),
+            // Room for one batch plus a partial frame carried over from the
+            // previous one, so reading does not allocate after construction
+            // unless a frame is longer than a batch.
+            event_buf: Vec::with_capacity(2 * crate::EVENT_BATCH_SIZE),
             grabbed: false,
         })
     }

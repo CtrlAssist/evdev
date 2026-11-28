@@ -6,6 +6,7 @@
 ### Added
 
 ### Changed
+- `RawDevice` and `VirtualDevice` allocate their event buffers when they are created, not on the first read.
 
 ### Fixed
 
