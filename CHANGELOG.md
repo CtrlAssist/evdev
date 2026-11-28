@@ -7,13 +7,11 @@
 
 ### Changed
 - `RawDevice` and `VirtualDevice` allocate their event buffers when they are created, not on the first read.
+- **Breaking:** `FFUploadEvent` and `FFEraseEvent` borrow the `VirtualDevice` they came from and so have a lifetime parameter. `VirtualDevice::process_ff_upload` and `process_ff_erase` no longer duplicate the device's file descriptor.
 
 ### Fixed
 - `RawDevice::upload_ff_effect` no longer leaves an effect on the device when duplicating its file descriptor fails.
 - Dropping a `Device` no longer prints to stderr when ungrabbing fails, which panicked if stderr was closed.
-- **Breaking:** `FFUploadEvent` and `FFEraseEvent` borrow the `VirtualDevice` they came from and so have a lifetime parameter. `VirtualDevice::process_ff_upload` and `process_ff_erase` no longer duplicate the device's file descriptor.
-
-### Fixed
 - A failed `dup` in `VirtualDevice::process_ff_upload` or `process_ff_erase` no longer leaves the kernel's request unanswered, which blocked the requesting process for 30 seconds.
 - The resync after `SYN_DROPPED` no longer replays events that were read before the state was fetched, which could leave a key pressed, and no longer misses a change that was part of a dropped frame.
 - A failed state fetch during a resync is retried on the next `Device::fetch_events` instead of being skipped, and a fetch that fails part way no longer hides the changes it had already read.
