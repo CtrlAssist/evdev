@@ -11,6 +11,10 @@
 ### Fixed
 - `RawDevice::upload_ff_effect` no longer leaves an effect on the device when duplicating its file descriptor fails.
 - Dropping a `Device` no longer prints to stderr when ungrabbing fails, which panicked if stderr was closed.
+- **Breaking:** `FFUploadEvent` and `FFEraseEvent` borrow the `VirtualDevice` they came from and so have a lifetime parameter. `VirtualDevice::process_ff_upload` and `process_ff_erase` no longer duplicate the device's file descriptor.
+
+### Fixed
+- A failed `dup` in `VirtualDevice::process_ff_upload` or `process_ff_erase` no longer leaves the kernel's request unanswered, which blocked the requesting process for 30 seconds.
 
 ## evdev 0.13.1 (2025-03-31)
 [7cbae16...6aed780](https://github.com/emberian/evdev/compare/7cbae16...6aed780)
