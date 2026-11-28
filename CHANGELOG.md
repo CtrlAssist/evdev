@@ -15,6 +15,9 @@
 
 ### Fixed
 - A failed `dup` in `VirtualDevice::process_ff_upload` or `process_ff_erase` no longer leaves the kernel's request unanswered, which blocked the requesting process for 30 seconds.
+- The resync after `SYN_DROPPED` no longer replays events that were read before the state was fetched, which could leave a key pressed, and no longer misses a change that was part of a dropped frame.
+- A failed state fetch during a resync is retried on the next `Device::fetch_events` instead of being skipped, and a fetch that fails part way no longer hides the changes it had already read.
+- `Device::fetch_events` on a non-blocking device no longer loses the resync after `SYN_DROPPED` when there is nothing more to read.
 
 ## evdev 0.13.1 (2025-03-31)
 [7cbae16...6aed780](https://github.com/emberian/evdev/compare/7cbae16...6aed780)
